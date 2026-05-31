@@ -1,0 +1,39 @@
+21:24:15 INFO    Log: /home/andersfi/projects/biodiversity-pipeline/datasets/fmsf/logs/run_20260531_212415.log
+21:24:15 INFO    FMSF → DwC-A pipeline starting
+21:24:15 INFO    Reading FMSF_Aggregerte_garnfangster_1994-1997.xlsx
+21:24:15 INFO    Reading FMSF_Aggregerte_garnfangster_2001-2004.xlsx
+21:24:15 INFO    Reading FMSF_Aggregerte_garnfangster_2006-2009.xlsx
+21:24:16 INFO    Combined: 243 lake records, 278 catch records
+21:24:16 WARNING   No NVE name match for 'Lærdalelva'
+21:24:16 INFO    Coordinates resolved: 239 / 243
+21:24:16 WARNING   vatn_lnr=15504.0  name='Kaldavatn'
+21:24:16 WARNING   vatn_lnr=23135.0  name='Nedre Storebotnvatnet'
+21:24:16 WARNING   vatn_lnr=nan  name='Lærdalelva'
+21:24:16 WARNING   vatn_lnr=1740.0  name='Oslandsvatnet/Stongsvatnet'
+21:24:16 INFO    Merged: 278 rows
+21:24:16 INFO    Unique species (7): ['Aure', 'Laks', 'Regnbueaure', 'Røye', 'Sjøaure', 'Skrubbe', 'Ørekyte']
+21:24:16 INFO      All species served from cache — no API calls made
+21:24:17 INFO    Events: 12 report-level + 262 gear-level = 274 total
+21:24:17 INFO    Occurrences: 267
+21:24:17 INFO    Humboldt Core: 262
+21:24:17 INFO    eMoF: 501
+21:24:17 INFO    
+Output written to /home/andersfi/projects/biodiversity-pipeline/datasets/fmsf/processed
+21:24:17 INFO    
+============================================================
+21:24:17 INFO    VALIDATION SUMMARY
+21:24:17 INFO    ============================================================
+21:24:17 INFO    event.csv:        274 rows  (12 report-level, 262 gear-level)
+21:24:17 INFO    occurrence.csv:   267 rows
+21:24:17 INFO    humboldt.csv:     262 rows
+21:24:17 INFO    emof.csv:         501 rows
+21:24:17 INFO    
+Gear-level events with coordinates: 258 / 262
+21:24:17 WARNING   No coords: parentEventID=FMSF-3-1997  locationID=15504  waterBody=Kaldavatn
+21:24:17 WARNING   No coords: parentEventID=FMSF-5-2003  locationID=23135  waterBody=Nedre Storebotnvatnet
+21:24:17 WARNING   No coords: parentEventID=FMSF-7-2005  locationID=1740  waterBody=Oslandsvatnet/Stongsvatnet
+21:24:17 WARNING   No coords: parentEventID=FMSF-7-2005  locationID=1740  waterBody=Oslandsvatnet/Stongsvatnet
+21:24:17 INFO    
+Occurrences with scientificNameID: 266 / 267
+21:24:17 WARNING Species without GBIF match: {'': 1}
+21:24:17 INFO    ============================================================

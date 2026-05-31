@@ -1,0 +1,6 @@
+21:21:36 INFO    Log: /home/andersfi/projects/biodiversity-pipeline/datasets/fmsf/logs/run_20260531_212136.log
+21:21:36 INFO    FMSF → DwC-A pipeline starting
+21:21:36 INFO    Reading FMSF_Aggregerte_garnfangster_1994-1997.xlsx
+21:21:36 INFO    Reading FMSF_Aggregerte_garnfangster_2001-2004.xlsx
+21:21:36 INFO    Reading FMSF_Aggregerte_garnfangster_2006-2009.xlsx
+21:21:36 INFO    Combined: 243 lake records, 278 catch records

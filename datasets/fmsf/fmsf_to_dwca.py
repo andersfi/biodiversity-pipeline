@@ -132,13 +132,50 @@ PROTOCOL_REFERENCE = (
 
 
 # --------------------------------------------------------------------------- #
+# Quality reporter
+# --------------------------------------------------------------------------- #
+class QualityReporter:
+    """Collects data quality events during a pipeline run for markdown reporting."""
+
+    def __init__(self, run_ts: str) -> None:
+        self.run_ts = run_ts
+        self.n_raw_inn: int = 0
+        self.n_raw_fang: int = 0
+        self.deletions: list[dict] = []
+        self.interpretations: list[dict] = []
+        self.flags: list[dict] = []
+
+    def deletion(self, row_id: str, original_value: str, reason: str) -> None:
+        self.deletions.append(
+            {"row_id": row_id, "original_value": original_value, "reason": reason}
+        )
+
+    def interpretation(
+        self, row_id: str, field: str, original_value: str,
+        interpreted_as: str, reason: str,
+    ) -> None:
+        self.interpretations.append({
+            "row_id": row_id, "field": field,
+            "original_value": original_value,
+            "interpreted_as": interpreted_as,
+            "reason": reason,
+        })
+
+    def flag(self, row_id: str, issue: str, suggested_action: str) -> None:
+        self.flags.append(
+            {"row_id": row_id, "issue": issue, "suggested_action": suggested_action}
+        )
+
+
+# --------------------------------------------------------------------------- #
 # Logging
 # --------------------------------------------------------------------------- #
-def setup_logging() -> logging.Logger:
+def setup_logging(run_ts: str | None = None) -> logging.Logger:
     LOGS_DIR.mkdir(parents=True, exist_ok=True)
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    log_file = LOGS_DIR / f"run_{ts}.log"
+    if run_ts is None:
+        run_ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    log_file = LOGS_DIR / f"run_{run_ts}.log"
     log = logging.getLogger("fmsf")
     log.setLevel(logging.DEBUG)
     fh = logging.FileHandler(log_file, encoding="utf-8")
@@ -167,7 +204,10 @@ def _rename_col_after(df: pd.DataFrame, after: str, new_name: str) -> pd.DataFra
     return df
 
 
-def load_all_raw(log: logging.Logger) -> tuple[pd.DataFrame, pd.DataFrame]:
+def load_all_raw(
+    log: logging.Logger,
+    qr: QualityReporter | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Load and concatenate Innsjøen + Fangsten from all three raw files."""
     inn_parts, fang_parts = [], []
 
@@ -199,13 +239,58 @@ def load_all_raw(log: logging.Logger) -> tuple[pd.DataFrame, pd.DataFrame]:
     inn_all = pd.concat(inn_parts, ignore_index=True)
     fang_all = pd.concat(fang_parts, ignore_index=True)
 
-    # Drop rows with no Ugedalnr
-    inn_all = inn_all.dropna(subset=["Ugedalnr"])
-    fang_all = fang_all.dropna(subset=["Ugedalnr"])
+    if qr:
+        qr.n_raw_inn = len(inn_all)
+        qr.n_raw_fang = len(fang_all)
 
-    # Drop garbage rows: Innsjø = "0" or no gear data at all
+    # Drop rows with no Ugedalnr
+    n_inn_before = len(inn_all)
+    inn_all = inn_all.dropna(subset=["Ugedalnr"])
+    n_dropped = n_inn_before - len(inn_all)
+    if n_dropped > 0 and qr:
+        qr.deletion(
+            row_id="Innsjøen: rows with missing Ugedalnr",
+            original_value=f"{n_dropped} rows",
+            reason="Ugedalnr (survey-unit identifier) missing — rows unidentifiable",
+        )
+
+    n_fang_before = len(fang_all)
+    fang_all = fang_all.dropna(subset=["Ugedalnr"])
+    n_dropped = n_fang_before - len(fang_all)
+    if n_dropped > 0 and qr:
+        qr.deletion(
+            row_id="Fangsten: rows with missing Ugedalnr",
+            original_value=f"{n_dropped} rows",
+            reason="Ugedalnr missing — cannot link to any survey unit",
+        )
+
+    # Drop garbage rows: Innsjø = "0"
     fang_all["Innsjø"] = fang_all["Innsjø"].astype(str).str.strip()
-    fang_all = fang_all[fang_all["Innsjø"] != "0"]
+    zero_mask = fang_all["Innsjø"] == "0"
+    if qr:
+        for _, row in fang_all[zero_mask].iterrows():
+            qr.deletion(
+                row_id=(
+                    f"Ugedalnr={row.get('Ugedalnr','?')}; "
+                    f"Referanse={row.get('Referanse','?')}"
+                ),
+                original_value=f"Innsjø=0; Redsk={row.get('Redsk','?')}",
+                reason="Innsjø='0' is a placeholder row with no valid survey data",
+            )
+    fang_all = fang_all[~zero_mask]
+
+    # Drop rows with neither species name nor catch count
+    no_data_mask = fang_all["Art_form"].isna() & fang_all["Fangst_n"].isna()
+    if qr:
+        for _, row in fang_all[no_data_mask].iterrows():
+            qr.deletion(
+                row_id=(
+                    f"Ugedalnr={row.get('Ugedalnr','?')}; "
+                    f"Redsk={row.get('Redsk','?')}"
+                ),
+                original_value="Art_form=blank; Fangst_n=blank",
+                reason="No species name and no catch count — row has no data content",
+            )
     fang_all = fang_all[fang_all["Art_form"].notna() | fang_all["Fangst_n"].notna()]
 
     log.info(f"Combined: {inn_all.shape[0]} lake records, {fang_all.shape[0]} catch records")
@@ -234,7 +319,11 @@ def _name_lookup(lake_name: str, log: logging.Logger) -> int | None:
     return None
 
 
-def resolve_coordinates(inn: pd.DataFrame, log: logging.Logger) -> pd.DataFrame:
+def resolve_coordinates(
+    inn: pd.DataFrame,
+    log: logging.Logger,
+    qr: QualityReporter | None = None,
+) -> pd.DataFrame:
     """Add coordinate columns to Innsjøen DataFrame via NVE lookup."""
     inn = inn.copy()
     inn["decimalLatitude"]               = np.nan
@@ -244,9 +333,10 @@ def resolve_coordinates(inn: pd.DataFrame, log: logging.Logger) -> pd.DataFrame:
 
     unresolved = []
     for idx, row in inn.iterrows():
-        vatn_lnr = row["Vatn_lnr"]
+        vatn_lnr  = row["Vatn_lnr"]
         lake_name = str(row.get("Innsjø", ""))
-        result = None
+        ug        = row.get("Ugedalnr", "?")
+        result    = None
 
         if pd.notna(vatn_lnr):
             result = get_lake_coordinates(int(vatn_lnr))
@@ -255,6 +345,17 @@ def resolve_coordinates(inn: pd.DataFrame, log: logging.Logger) -> pd.DataFrame:
             resolved_id = _name_lookup(lake_name, log)
             if resolved_id is not None:
                 result = get_lake_coordinates(resolved_id)
+                if result is not None and qr:
+                    qr.interpretation(
+                        row_id=f"Ugedalnr={ug}",
+                        field="decimalLatitude / decimalLongitude",
+                        original_value=f"vatn_lnr=missing; lake_name='{lake_name}'",
+                        interpreted_as=f"vatn_lnr={resolved_id} via NVE name match",
+                        reason=(
+                            "vatn_lnr not recorded in source; coordinates resolved "
+                            "by exact lake-name match against NVE Innsjødatabase"
+                        ),
+                    )
 
         if result is not None:
             inn.at[idx, "decimalLatitude"]                = result["decimalLatitude"]
@@ -263,6 +364,31 @@ def resolve_coordinates(inn: pd.DataFrame, log: logging.Logger) -> pd.DataFrame:
             inn.at[idx, "coordinateUncertaintyInMeters"]  = result["coordinateUncertaintyInMeters"]
         else:
             unresolved.append(f"  vatn_lnr={vatn_lnr!r}  name='{lake_name}'")
+            if qr:
+                if pd.notna(vatn_lnr):
+                    qr.flag(
+                        row_id=f"Ugedalnr={ug}; lake='{lake_name}'",
+                        issue=(
+                            f"vatn_lnr={int(vatn_lnr)} not found in NVE Innsjødatabase "
+                            "(stale ID, deregistered lake, or watercourse)"
+                        ),
+                        suggested_action=(
+                            "Verify lake identity; update vatn_lnr or enter "
+                            "coordinates manually"
+                        ),
+                    )
+                else:
+                    qr.flag(
+                        row_id=f"Ugedalnr={ug}; lake='{lake_name}'",
+                        issue=(
+                            f"No vatn_lnr recorded and NVE name match failed "
+                            f"for '{lake_name}'"
+                        ),
+                        suggested_action=(
+                            "Locate lake manually and add vatn_lnr or coordinates "
+                            "to source data"
+                        ),
+                    )
 
     resolved = inn["decimalLatitude"].notna().sum()
     log.info(f"Coordinates resolved: {resolved} / {len(inn)}")
@@ -274,13 +400,17 @@ def resolve_coordinates(inn: pd.DataFrame, log: logging.Logger) -> pd.DataFrame:
 # --------------------------------------------------------------------------- #
 # Merge raw tables
 # --------------------------------------------------------------------------- #
-def build_merged(inn: pd.DataFrame, fang: pd.DataFrame,
-                 log: logging.Logger) -> pd.DataFrame:
+def build_merged(
+    inn: pd.DataFrame,
+    fang: pd.DataFrame,
+    log: logging.Logger,
+    qr: QualityReporter | None = None,
+) -> pd.DataFrame:
     """
     Join Fangsten to Innsjøen on Ugedalnr. Fangsten drives the row count
     (one row per gear-deployment × species).
     """
-    inn_resolved = resolve_coordinates(inn, log)
+    inn_resolved = resolve_coordinates(inn, log, qr)
 
     INN_COLS = [
         "Ugedalnr", "Vatn_lnr", "Innsjø", "Kommune_fr", "Fylke_fr",
@@ -302,6 +432,29 @@ def build_merged(inn: pd.DataFrame, fang: pd.DataFrame,
     merged["stateProvince"] = (
         merged["Fylke_fr"].map(FYLKE_MAP).fillna(merged["Fylke_fr"].fillna(""))
     )
+
+    if qr:
+        seen_codes: set[str] = set()
+        for _, mrow in merged.drop_duplicates("Ugedalnr").iterrows():
+            code = mrow.get("Fylke_fr")
+            if pd.isna(code):
+                continue
+            code_str = str(code)
+            if code_str in seen_codes:
+                continue
+            seen_codes.add(code_str)
+            expanded = mrow.get("stateProvince", "")
+            if expanded and expanded != code_str:
+                qr.interpretation(
+                    row_id=f"Fylke_fr='{code_str}'",
+                    field="stateProvince",
+                    original_value=code_str,
+                    interpreted_as=expanded,
+                    reason=(
+                        "Abbreviated county code expanded to full historical "
+                        "Norwegian county name"
+                    ),
+                )
 
     def habitat_label(v):
         try:
@@ -620,8 +773,26 @@ def build_occurrences(
     merged: pd.DataFrame,
     taxonomy: dict[str, dict],
     log: logging.Logger,
+    qr: QualityReporter | None = None,
 ) -> pd.DataFrame:
     """One occurrence row per Fangsten row (one species per gear deployment)."""
+    # Record species-name translations once per unique vernacular name
+    if qr:
+        for vname in sorted(merged["Art_form"].dropna().unique()):
+            sci_name = VERNACULAR_TO_SCIENTIFIC.get(str(vname))
+            if sci_name and sci_name != str(vname):
+                n_rows = int((merged["Art_form"] == vname).sum())
+                qr.interpretation(
+                    row_id=f"species:'{vname}' ({n_rows} rows)",
+                    field="scientificName",
+                    original_value=str(vname),
+                    interpreted_as=sci_name,
+                    reason=(
+                        "Norwegian vernacular name translated to scientific name "
+                        "via VERNACULAR_TO_SCIENTIFIC lookup table"
+                    ),
+                )
+
     rows = []
     occ_n = 0
     for _, row in merged.iterrows():
@@ -630,6 +801,15 @@ def build_occurrences(
 
         # Skip zero-catch rows with no species — valid events but not occurrences
         if not vname and (pd.isna(fangst_n) or float(fangst_n) == 0):
+            if qr:
+                qr.deletion(
+                    row_id=f"eventID={row.get('eventID','?')}",
+                    original_value=f"Art_form=blank; Fangst_n={fangst_n}",
+                    reason=(
+                        "Zero-catch row with no species — valid sampling event "
+                        "but not recorded as an occurrence"
+                    ),
+                )
             continue
 
         occ_n += 1
@@ -643,10 +823,47 @@ def build_occurrences(
             utsett_int = 0
         if utsett_int == 1:
             remarks.append("Stocking recorded for this lake (Utsett_typ=1)")
+            if qr:
+                qr.flag(
+                    row_id=f"eventID={row.get('eventID','?')}; species='{vname}'",
+                    issue=(
+                        "Stocking recorded for this lake (Utsett_typ=1); "
+                        "caught fish may include introduced individuals"
+                    ),
+                    suggested_action=(
+                        "Consider adding establishmentMeans='introduced' if "
+                        "stocked species cannot be distinguished from wild fish"
+                    ),
+                )
         if pd.notna(row.get("Merknader")):
             remarks.append(str(row["Merknader"]))
         if vname and not tax:
             remarks.append(f"GBIF backbone match failed for '{vname}'")
+            if qr:
+                sci_fb = VERNACULAR_TO_SCIENTIFIC.get(vname, vname)
+                qr.flag(
+                    row_id=f"FMSF-OCC-{occ_n:05d}; species='{vname}'",
+                    issue=(
+                        f"GBIF backbone match failed for '{vname}' "
+                        f"(scientific: '{sci_fb}')"
+                    ),
+                    suggested_action=(
+                        "Check species name spelling; manually verify correct "
+                        "GBIF taxon key"
+                    ),
+                )
+        if not vname and pd.notna(fangst_n) and float(fangst_n) > 0:
+            if qr:
+                qr.flag(
+                    row_id=f"eventID={row.get('eventID','?')}",
+                    issue=(
+                        f"Unidentified catch: {int(float(fangst_n))} individuals "
+                        "with no species name"
+                    ),
+                    suggested_action=(
+                        "Review original field forms for species identification"
+                    ),
+                )
 
         sci_fallback = VERNACULAR_TO_SCIENTIFIC.get(vname, "")
 
@@ -823,20 +1040,172 @@ def print_validation(
 
 
 # --------------------------------------------------------------------------- #
+# Quality report writer
+# --------------------------------------------------------------------------- #
+def _md_row(*cells: str) -> str:
+    escaped = [str(c).replace("|", "\\|") for c in cells]
+    return "| " + " | ".join(escaped) + " |"
+
+
+def write_quality_report(
+    qr: QualityReporter,
+    events: pd.DataFrame,
+    occ_df: pd.DataFrame,
+    hum_df: pd.DataFrame,
+    emof_df: pd.DataFrame,
+    log: logging.Logger,
+) -> None:
+    """Write data_quality_report.md and append a summary line to quality_log.md."""
+    l0 = events[events["parentEventID"] == ""]
+    l1 = events[events["parentEventID"] != ""]
+    has_coords = l1["decimalLatitude"].notna() & (l1["decimalLatitude"] != "")
+
+    lines: list[str] = []
+
+    # ── Run info ─────────────────────────────────────────────────────────── #
+    lines += [
+        "# FMSF Data Quality Report",
+        "",
+        "## Run info",
+        "",
+        "| Field | Value |",
+        "|-------|-------|",
+        _md_row("Run timestamp",            qr.run_ts),
+        _md_row("Raw Innsjøen rows loaded", qr.n_raw_inn),
+        _md_row("Raw Fangsten rows loaded", qr.n_raw_fang),
+        _md_row("Rows deleted",             len(qr.deletions)),
+        _md_row("Rows with interpretations", len(qr.interpretations)),
+        _md_row("Rows flagged for review",  len(qr.flags)),
+        "",
+    ]
+
+    # ── Summary statistics ────────────────────────────────────────────────── #
+    lines += [
+        "## Summary statistics",
+        "",
+        "| File | Rows |",
+        "|------|------|",
+        _md_row(
+            "event.csv",
+            f"{len(events)} ({len(l0)} report-level, {len(l1)} gear-level)",
+        ),
+        _md_row("occurrence.csv", len(occ_df)),
+        _md_row("humboldt.csv",   len(hum_df)),
+        _md_row("emof.csv",       len(emof_df)),
+        "",
+        f"**Coordinates resolved:** {has_coords.sum()} / {len(l1)} gear-level events",
+        "",
+    ]
+
+    if len(occ_df) > 0:
+        ind_counts = (
+            occ_df.assign(
+                _n=pd.to_numeric(occ_df["individualCount"], errors="coerce")
+            )
+            .groupby("vernacularName")["_n"]
+            .sum()
+            .sort_values(ascending=False)
+        )
+        sci_map = (
+            occ_df.drop_duplicates("vernacularName")
+            .set_index("vernacularName")["scientificName"]
+        )
+        lines += [
+            f"**Species recorded ({len(ind_counts)}):**",
+            "",
+            "| Vernacular name | Scientific name | Total individuals |",
+            "|-----------------|-----------------|-------------------|",
+        ]
+        for vname, total in ind_counts.items():
+            sci = sci_map.get(vname, "")
+            total_str = str(int(total)) if pd.notna(total) else "?"
+            lines.append(_md_row(vname, sci, total_str))
+        lines.append("")
+
+    # ── Rows deleted ─────────────────────────────────────────────────────── #
+    lines += ["## Rows deleted", ""]
+    if qr.deletions:
+        lines += [
+            "| row_id | original_value | reason |",
+            "|--------|----------------|--------|",
+        ]
+        for d in qr.deletions:
+            lines.append(_md_row(d["row_id"], d["original_value"], d["reason"]))
+    else:
+        lines.append("None.")
+    lines.append("")
+
+    # ── Interpretations ───────────────────────────────────────────────────── #
+    lines += ["## Rows with interpretations / assumptions", ""]
+    if qr.interpretations:
+        lines += [
+            "| row_id | field | original_value | interpreted_as | reason |",
+            "|--------|-------|----------------|----------------|--------|",
+        ]
+        for item in qr.interpretations:
+            lines.append(_md_row(
+                item["row_id"], item["field"],
+                item["original_value"], item["interpreted_as"], item["reason"],
+            ))
+    else:
+        lines.append("None.")
+    lines.append("")
+
+    # ── Flags ────────────────────────────────────────────────────────────── #
+    lines += ["## Flagged for manual review", ""]
+    if qr.flags:
+        lines += [
+            "| row_id | issue | suggested_action |",
+            "|--------|-------|------------------|",
+        ]
+        for item in qr.flags:
+            lines.append(_md_row(item["row_id"], item["issue"], item["suggested_action"]))
+    else:
+        lines.append("None.")
+    lines.append("")
+
+    report_path = DATASET_DIR / "data_quality_report.md"
+    report_path.write_text("\n".join(lines), encoding="utf-8")
+    log.info(f"Quality report written: {report_path}")
+
+    # ── Append timestamped summary to quality_log.md ──────────────────────── #
+    log_path = LOGS_DIR / "quality_log.md"
+    header = "" if log_path.exists() else "# FMSF Quality Log\n"
+    summary = (
+        f"\n## {qr.run_ts}\n\n"
+        f"- Raw Innsjøen rows: {qr.n_raw_inn}\n"
+        f"- Raw Fangsten rows: {qr.n_raw_fang}\n"
+        f"- Rows deleted: {len(qr.deletions)}\n"
+        f"- Interpretations: {len(qr.interpretations)}\n"
+        f"- Flags: {len(qr.flags)}\n"
+        f"- event.csv: {len(events)} rows | "
+        f"occurrence.csv: {len(occ_df)} rows | "
+        f"humboldt.csv: {len(hum_df)} rows | "
+        f"emof.csv: {len(emof_df)} rows\n"
+        f"- Coordinates resolved: {has_coords.sum()} / {len(l1)} gear-level events\n"
+    )
+    with open(log_path, "a", encoding="utf-8") as lf:
+        lf.write(header + summary)
+    log.info(f"Quality log updated: {log_path}")
+
+
+# --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
 def main() -> None:
-    log = setup_logging()
+    run_ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    log = setup_logging(run_ts)
+    qr  = QualityReporter(run_ts)
     log.info("FMSF → DwC-A pipeline starting")
 
-    inn, fang = load_all_raw(log)
-    merged = build_merged(inn, fang, log)
+    inn, fang = load_all_raw(log, qr)
+    merged = build_merged(inn, fang, log, qr)
     merged = assign_event_ids(merged)
 
     taxonomy = build_taxonomy(merged, log)
 
     events, l1 = build_events(merged, log)
-    occ_df  = build_occurrences(merged, taxonomy, log)
+    occ_df  = build_occurrences(merged, taxonomy, log, qr)
     hum_df  = build_humboldt(l1, log)
     emof_df = build_emof(occ_df, log)
 
@@ -850,6 +1219,7 @@ def main() -> None:
 
     log.info(f"\nOutput written to {PROCESSED_DIR}")
     print_validation(events, occ_df, hum_df, emof_df, log)
+    write_quality_report(qr, events, occ_df, hum_df, emof_df, log)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,45 @@
+21:22:32 INFO    Log: /home/andersfi/projects/biodiversity-pipeline/datasets/fmsf/logs/run_20260531_212232.log
+21:22:32 INFO    FMSF → DwC-A pipeline starting
+21:22:32 INFO    Reading FMSF_Aggregerte_garnfangster_1994-1997.xlsx
+21:22:32 INFO    Reading FMSF_Aggregerte_garnfangster_2001-2004.xlsx
+21:22:32 INFO    Reading FMSF_Aggregerte_garnfangster_2006-2009.xlsx
+21:22:32 INFO    Combined: 243 lake records, 278 catch records
+21:22:33 WARNING   No NVE name match for 'Lærdalelva'
+21:22:33 INFO    Coordinates resolved: 239 / 243
+21:22:33 WARNING   vatn_lnr=15504.0  name='Kaldavatn'
+21:22:33 WARNING   vatn_lnr=23135.0  name='Nedre Storebotnvatnet'
+21:22:33 WARNING   vatn_lnr=nan  name='Lærdalelva'
+21:22:33 WARNING   vatn_lnr=1740.0  name='Oslandsvatnet/Stongsvatnet'
+21:22:33 INFO    Merged: 278 rows
+21:22:33 INFO    Unique species (7): ['Aure', 'Laks', 'Regnbueaure', 'Røye', 'Sjøaure', 'Skrubbe', 'Ørekyte']
+21:22:33 INFO      GBIF lookup: 'Salmo trutta' (vernacular: 'Aure')
+21:22:33 INFO      GBIF lookup: 'Salmo salar' (vernacular: 'Laks')
+21:22:34 INFO      GBIF lookup: 'Oncorhynchus mykiss' (vernacular: 'Regnbueaure')
+21:22:34 INFO      GBIF lookup: 'Salvelinus alpinus' (vernacular: 'Røye')
+21:22:34 INFO      GBIF lookup: 'Platichthys flesus' (vernacular: 'Skrubbe')
+21:22:35 INFO      GBIF lookup: 'Phoxinus phoxinus' (vernacular: 'Ørekyte')
+21:22:35 INFO      Taxonomy cache updated (6 new API calls): /home/andersfi/projects/biodiversity-pipeline/datasets/fmsf/gbif_taxonomy_cache.json
+21:22:36 INFO    Events: 12 report-level + 262 gear-level = 274 total
+21:22:36 INFO    Occurrences: 278
+21:22:36 INFO    Humboldt Core: 262
+21:22:36 INFO    eMoF: 503
+21:22:36 INFO    
+Output written to /home/andersfi/projects/biodiversity-pipeline/datasets/fmsf/processed
+21:22:36 INFO    
+============================================================
+21:22:36 INFO    VALIDATION SUMMARY
+21:22:36 INFO    ============================================================
+21:22:36 INFO    event.csv:        274 rows  (12 report-level, 262 gear-level)
+21:22:36 INFO    occurrence.csv:   278 rows
+21:22:36 INFO    humboldt.csv:     262 rows
+21:22:36 INFO    emof.csv:         503 rows
+21:22:36 INFO    
+Gear-level events with coordinates: 258 / 262
+21:22:36 WARNING   No coords: parentEventID=FMSF-3-1997  locationID=15504  waterBody=Kaldavatn
+21:22:36 WARNING   No coords: parentEventID=FMSF-5-2003  locationID=23135  waterBody=Nedre Storebotnvatnet
+21:22:36 WARNING   No coords: parentEventID=FMSF-7-2005  locationID=1740  waterBody=Oslandsvatnet/Stongsvatnet
+21:22:36 WARNING   No coords: parentEventID=FMSF-7-2005  locationID=1740  waterBody=Oslandsvatnet/Stongsvatnet
+21:22:36 INFO    
+Occurrences with scientificNameID: 266 / 278
+21:22:36 WARNING Species without GBIF match: {'': 12}
+21:22:36 INFO    ============================================================

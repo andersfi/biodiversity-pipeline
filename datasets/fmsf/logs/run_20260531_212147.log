@@ -1,0 +1,13 @@
+21:21:47 INFO    Log: /home/andersfi/projects/biodiversity-pipeline/datasets/fmsf/logs/run_20260531_212147.log
+21:21:47 INFO    FMSF → DwC-A pipeline starting
+21:21:47 INFO    Reading FMSF_Aggregerte_garnfangster_1994-1997.xlsx
+21:21:47 INFO    Reading FMSF_Aggregerte_garnfangster_2001-2004.xlsx
+21:21:47 INFO    Reading FMSF_Aggregerte_garnfangster_2006-2009.xlsx
+21:21:47 INFO    Combined: 243 lake records, 278 catch records
+21:21:48 WARNING   No NVE name match for 'Lærdalelva'
+21:21:48 INFO    Coordinates resolved: 239 / 243
+21:21:48 WARNING   vatn_lnr=15504.0  name='Kaldavatn'
+21:21:48 WARNING   vatn_lnr=23135.0  name='Nedre Storebotnvatnet'
+21:21:48 WARNING   vatn_lnr=nan  name='Lærdalelva'
+21:21:48 WARNING   vatn_lnr=1740.0  name='Oslandsvatnet/Stongsvatnet'
+21:21:48 INFO    Merged: 278 rows
