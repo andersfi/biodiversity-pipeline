@@ -3,3 +3,7 @@ datasets/*/dwca/*.zip
 *.pyc
 __pycache__/
 .env
+
+# NVE reference geodatabases — download manually, see pipeline/reference_data/README.md
+pipeline/reference_data/**/*.gdb/
+pipeline/reference_data/**/*.gdb
