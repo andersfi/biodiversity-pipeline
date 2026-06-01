@@ -203,7 +203,7 @@ def tab_map(data: dict[str, pd.DataFrame]) -> None:
             "decimalLatitude", "decimalLongitude", "samplingProtocol",
             "samplingEffort", "species_richness", "total_individuals",
         ] if c in mapped.columns]
-        st.dataframe(mapped[cols].sort_values("eventDate"), use_container_width=True)
+        st.dataframe(mapped[cols].sort_values("eventDate"), width="stretch")
 
 
 # --------------------------------------------------------------------------- #
@@ -239,7 +239,7 @@ def tab_species(data: dict[str, pd.DataFrame]) -> None:
             "total_ind":       "Total individuals",
             "events":          "Events (gear deployments)",
         }),
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -255,7 +255,7 @@ def tab_species(data: dict[str, pd.DataFrame]) -> None:
         color_continuous_scale="Blues",
     )
     fig_ind.update_layout(showlegend=False, coloraxis_showscale=False, height=350)
-    st.plotly_chart(fig_ind, use_container_width=True)
+    st.plotly_chart(fig_ind, width="stretch")
 
     # ── Bar chart: events per species ────────────────────────────────────── #
     st.markdown("#### Events where species was caught")
@@ -269,7 +269,7 @@ def tab_species(data: dict[str, pd.DataFrame]) -> None:
         color_continuous_scale="Greens",
     )
     fig_ev.update_layout(showlegend=False, coloraxis_showscale=False, height=350)
-    st.plotly_chart(fig_ev, use_container_width=True)
+    st.plotly_chart(fig_ev, width="stretch")
 
     # ── Species richness per lake ─────────────────────────────────────────── #
     st.markdown("#### Species richness per lake (top 20)")
@@ -296,7 +296,7 @@ def tab_species(data: dict[str, pd.DataFrame]) -> None:
             color_continuous_scale="Oranges",
         )
         fig_r.update_layout(showlegend=False, coloraxis_showscale=False, height=450)
-        st.plotly_chart(fig_r, use_container_width=True)
+        st.plotly_chart(fig_r, width="stretch")
 
 
 # --------------------------------------------------------------------------- #
@@ -355,7 +355,7 @@ def tab_effort(data: dict[str, pd.DataFrame]) -> None:
             color_discrete_sequence=["#3186cc"],
         )
         fig1.update_layout(height=300)
-        st.plotly_chart(fig1, use_container_width=True)
+        st.plotly_chart(fig1, width="stretch")
 
     with col2:
         st.markdown("#### Lakes surveyed per year")
@@ -366,7 +366,7 @@ def tab_effort(data: dict[str, pd.DataFrame]) -> None:
             color_discrete_sequence=["#2ca02c"],
         )
         fig2.update_layout(height=300)
-        st.plotly_chart(fig2, use_container_width=True)
+        st.plotly_chart(fig2, width="stretch")
 
     if "net_nights" in ev_per_year.columns and ev_per_year["net_nights"].notna().any():
         st.markdown("#### Net-nights per year")
@@ -377,10 +377,10 @@ def tab_effort(data: dict[str, pd.DataFrame]) -> None:
             color_discrete_sequence=["#d62728"],
         )
         fig3.update_layout(height=300)
-        st.plotly_chart(fig3, use_container_width=True)
+        st.plotly_chart(fig3, width="stretch")
 
     with st.expander("Effort table"):
-        st.dataframe(ev_per_year, use_container_width=True, hide_index=True)
+        st.dataframe(ev_per_year, width="stretch", hide_index=True)
 
     # ── Protocol breakdown ────────────────────────────────────────────────── #
     if "samplingProtocol" in event.columns:
@@ -393,7 +393,7 @@ def tab_effort(data: dict[str, pd.DataFrame]) -> None:
         )
         fig4 = px.pie(prot, names="Protocol", values="Events", hole=0.4)
         fig4.update_layout(height=350)
-        st.plotly_chart(fig4, use_container_width=True)
+        st.plotly_chart(fig4, width="stretch")
 
 
 # --------------------------------------------------------------------------- #
