@@ -113,7 +113,17 @@ pre { background: #0f172a; color: #94a3b8; padding: 16px;
                     font-family: ui-monospace, monospace; }
 """
 
-def _shell(title: str, breadcrumbs: list[tuple[str, str]], body: str) -> str:
+LEAFLET_HEAD = """
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    .leaflet-map { height: 420px; border-radius: 8px;
+                   box-shadow: 0 1px 3px rgba(0,0,0,.12); margin-bottom: 24px; }
+  </style>"""
+
+
+def _shell(title: str, breadcrumbs: list[tuple[str, str]], body: str,
+           include_leaflet: bool = False) -> str:
     crumbs_html = ""
     for i, (label, href) in enumerate(breadcrumbs):
         if i:
@@ -123,6 +133,8 @@ def _shell(title: str, breadcrumbs: list[tuple[str, str]], body: str) -> str:
         else:
             crumbs_html += f'<span style="color:#e2e8f0">{label}</span>'
 
+    extra_head = LEAFLET_HEAD if include_leaflet else ""
+
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -130,6 +142,7 @@ def _shell(title: str, breadcrumbs: list[tuple[str, str]], body: str) -> str:
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{title}</title>
   <style>{CSS}</style>
+  {extra_head}
 </head>
 <body>
   <nav>{crumbs_html}</nav>
@@ -221,12 +234,63 @@ def index():
             f"</tr>\n"
         )
 
+    # Coordinates per locality (mean of all gear events with coords)
+    for col in ("decimalLatitude", "decimalLongitude"):
+        if col in gear.columns:
+            gear[col] = pd.to_numeric(gear[col], errors="coerce")
+
+    loc_coords = pd.DataFrame()
+    if "decimalLatitude" in gear.columns and "decimalLongitude" in gear.columns:
+        loc_coords = (
+            gear.dropna(subset=["decimalLatitude", "decimalLongitude"])
+            .groupby("_locality")
+            .agg(lat=("decimalLatitude", "mean"), lon=("decimalLongitude", "mean"))
+            .reset_index()
+        )
+
+    # Build Leaflet marker JS
+    markers_js = ""
+    map_center = "[65, 15]"  # fallback: Norway
+    map_zoom   = 5
+    if not loc_coords.empty:
+        map_center = f"[{loc_coords['lat'].mean():.5f}, {loc_coords['lon'].mean():.5f}]"
+        map_zoom   = 8
+        loc_summary_coords = loc_summary.merge(loc_coords, on="_locality", how="left")
+        for _, r in loc_summary_coords.iterrows():
+            if pd.isna(r.get("lat")):
+                continue
+            loc  = r["_locality"].replace("'", "\\'")
+            href = f"/locality/{_enc(r['_locality'])}"
+            popup = (
+                f"<b><a href=\\'{href}\\'>{loc}</a></b><br>"
+                f"Events: {int(r['n_events'])}<br>"
+                f"Species: {int(r['n_species'])}<br>"
+                f"Years: {r['years']}"
+            )
+            markers_js += (
+                f"L.circleMarker([{r['lat']:.5f},{r['lon']:.5f}], "
+                f"{{radius:7,color:'#1e40af',fillColor:'#3b82f6',"
+                f"fillOpacity:0.8,weight:1.5}})"
+                f".bindPopup('{popup}').addTo(map);\n"
+            )
+
+    leaflet_block = f"""
+    <div id="map" class="leaflet-map"></div>
+    <script>
+      var map = L.map('map').setView({map_center}, {map_zoom});
+      L.tileLayer('https://{{s}}.basemaps.cartocdn.com/light_all/{{z}}/{{x}}/{{y}}{{r}}.png',
+        {{attribution:'&copy; OpenStreetMap &amp; CartoDB', maxZoom:19}}).addTo(map);
+      {markers_js}
+    </script>""" if markers_js else ""
+
     dataset_name = DATASET_PATH.name.upper()
     body = f"""
     <h1>Dataset: {dataset_name}</h1>
     <p class="subtitle">Source: <code>{PROCESSED}</code> &nbsp;·&nbsp;
        {len(event)} events &nbsp;·&nbsp; {len(occ)} occurrences &nbsp;·&nbsp;
        <a href="/log">Latest log</a></p>
+
+    {leaflet_block}
 
     <h2>Localities ({len(loc_summary)})</h2>
     <table>
@@ -236,7 +300,7 @@ def index():
       <tbody>{rows}</tbody>
     </table>
     """
-    return _shell(dataset_name, [("🏠 Home", "")], body)
+    return _shell(dataset_name, [("🏠 Home", "")], body, include_leaflet=bool(markers_js))
 
 
 @app.get("/locality/{locality:path}", response_class=HTMLResponse)
