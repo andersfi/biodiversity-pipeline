@@ -18,6 +18,7 @@ import json
 import logging
 import sys
 import time
+import uuid as _uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -33,6 +34,7 @@ RAW_DIR = DATASET_DIR / "raw"
 PROCESSED_DIR = DATASET_DIR / "processed"
 LOGS_DIR = DATASET_DIR / "logs"
 TAXONOMY_CACHE_PATH = DATASET_DIR / "gbif_taxonomy_cache.json"
+UUID_MAP_PATH = DATASET_DIR / "uuid_map.json"
 PIPELINE_DIR = DATASET_DIR.parents[1] / "pipeline"
 
 sys.path.insert(0, str(PIPELINE_DIR))
@@ -528,6 +530,83 @@ def load_taxonomy_cache() -> dict:
     return {}
 
 
+# --------------------------------------------------------------------------- #
+# UUID mapping  (stable across re-runs)
+# --------------------------------------------------------------------------- #
+def load_uuid_map() -> dict:
+    """
+    Load the persistent UUID mapping from uuid_map.json.
+
+    Structure:
+        {
+          "event":      { "<original_event_id>": "<uuid4>" },
+          "occurrence": { "<original_occurrence_id>": "<uuid4>" }
+        }
+
+    UUIDs are generated once on first run and reused on every subsequent run.
+    The file is committed to git so the mapping is fully traceable.
+    """
+    if UUID_MAP_PATH.exists():
+        with open(UUID_MAP_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        # Back-compat: ensure both namespaces exist
+        data.setdefault("event", {})
+        data.setdefault("occurrence", {})
+        return data
+    return {"event": {}, "occurrence": {}}
+
+
+def save_uuid_map(uuid_map: dict) -> None:
+    with open(UUID_MAP_PATH, "w", encoding="utf-8") as f:
+        json.dump(uuid_map, f, indent=2, ensure_ascii=False, sort_keys=True)
+
+
+def _get_or_create_uuid(namespace: dict, original_id: str) -> str:
+    """Return existing UUID for *original_id*, or mint a new UUID4 and store it."""
+    key = str(original_id)
+    if key not in namespace:
+        namespace[key] = "urn:uuid:" + str(_uuid.uuid4())
+    return namespace[key]
+
+
+def apply_uuid_mapping(
+    merged: pd.DataFrame,
+    all_referanse: list[str],
+    uuid_map: dict,
+    log: logging.Logger,
+) -> pd.DataFrame:
+    """
+    Replace the computed string eventIDs with stable UUID URNs.
+
+    - merged["eventID"]       → UUID (in-place replacement)
+    - merged["_orig_event_id"]→ original string ID (for fieldNumber)
+    - All Referanse (L0) IDs are also registered in uuid_map["event"].
+
+    Returns the modified DataFrame.
+    Logs how many UUIDs were newly minted vs reused.
+    """
+    ev_ns = uuid_map["event"]
+    before = len(ev_ns)
+
+    # Register L0 (report-level) IDs from Referanse column
+    for ref in all_referanse:
+        _get_or_create_uuid(ev_ns, str(ref))
+
+    # Register and replace L1 (gear-level) IDs
+    merged = merged.copy()
+    merged["_orig_event_id"] = merged["eventID"]
+    merged["eventID"] = merged["_orig_event_id"].apply(
+        lambda oid: _get_or_create_uuid(ev_ns, str(oid))
+    )
+
+    new_count = len(ev_ns) - before
+    log.info(
+        f"UUID mapping (events): {new_count} new, "
+        f"{len(ev_ns) - new_count} reused  →  {len(ev_ns)} total in map"
+    )
+    return merged
+
+
 def save_taxonomy_cache(cache: dict) -> None:
     with open(TAXONOMY_CACHE_PATH, "w", encoding="utf-8") as f:
         json.dump(cache, f, ensure_ascii=False, indent=2)
@@ -600,7 +679,7 @@ def _taxon_fields(result: dict) -> dict:
 # --------------------------------------------------------------------------- #
 # Build event.csv
 # --------------------------------------------------------------------------- #
-def build_events(merged: pd.DataFrame, log: logging.Logger) -> tuple[pd.DataFrame, pd.DataFrame]:
+def build_events(merged: pd.DataFrame, uuid_map: dict, log: logging.Logger) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Build two-level event CSV.
     Returns (events_df, l1_df) where l1_df is the deduplicated Level-1 table.
@@ -634,6 +713,7 @@ def build_events(merged: pd.DataFrame, log: logging.Logger) -> tuple[pd.DataFram
             Pavirk_reg       = ("Pavirk_reg",         first_valid),
             HOH              = ("HOH (HRV-Nat)",      first_valid),
             Merknader        = ("Merknader",          first_valid),
+            _orig_event_id   = ("_orig_event_id",     first_valid),
         )
         .reset_index()
     )
@@ -686,9 +766,12 @@ def build_events(merged: pd.DataFrame, log: logging.Logger) -> tuple[pd.DataFram
     l1["_protocol_desc"]  = l1.apply(protocol_desc, axis=1)
     l1["_event_remarks"]  = l1.apply(event_remarks, axis=1)
 
+    ev_ns = uuid_map["event"]
     l1_out = pd.DataFrame({
         "eventID":                        l1["eventID"],
-        "parentEventID":                  l1["Referanse"].fillna(""),
+        "parentEventID":                  l1["Referanse"].apply(
+            lambda r: ev_ns.get(str(r), "") if pd.notna(r) else ""
+        ),
         "eventDate":                      l1["_event_date"],
         "eventTime":                      "",
         "habitat":                        l1["habitat"].fillna("lake"),
@@ -724,7 +807,7 @@ def build_events(merged: pd.DataFrame, log: logging.Logger) -> tuple[pd.DataFram
         "maximumDepthInMeters":           "",
         "footprintWKT":                   "",
         "eventRemarks":                   l1["_event_remarks"],
-        "fieldNumber":                    l1["Ugedalnr"].fillna(""),
+        "fieldNumber":                    l1["_orig_event_id"].fillna(""),
         "datasetName":                    "FMSF",
         "rightsHolder":                   "Fylkesmannen i Sogn og Fjordane",
         "recordedBy":                     "Fylkesmannen i Sogn og Fjordane",
@@ -740,7 +823,7 @@ def build_events(merged: pd.DataFrame, log: logging.Logger) -> tuple[pd.DataFram
     l0_refs = merged["Referanse"].dropna().unique()
 
     l0_out = pd.DataFrame({
-        "eventID":       l0_refs,
+        "eventID":       [ev_ns.get(str(r), str(r)) for r in l0_refs],
         "parentEventID": "",
         "eventDate":     [str(int(ref_year[r])) if pd.notna(ref_year.get(r)) else "" for r in l0_refs],
         "eventTime":     "", "habitat": "", "samplingProtocol": "",
@@ -752,7 +835,7 @@ def build_events(merged: pd.DataFrame, log: logging.Logger) -> tuple[pd.DataFram
         "geodeticDatum": "", "coordinateUncertaintyInMeters": "",
         "verbatimCoordinates": "", "verbatimCoordinateSystem": "", "verbatimSRS": "",
         "minimumDepthInMeters": "", "maximumDepthInMeters": "", "footprintWKT": "",
-        "eventRemarks": "", "fieldNumber": "",
+        "eventRemarks": "", "fieldNumber": [str(r) for r in l0_refs],
         "datasetName": "FMSF",
         "rightsHolder": "Fylkesmannen i Sogn og Fjordane",
         "recordedBy": "Fylkesmannen i Sogn og Fjordane",
@@ -772,6 +855,7 @@ def build_events(merged: pd.DataFrame, log: logging.Logger) -> tuple[pd.DataFram
 def build_occurrences(
     merged: pd.DataFrame,
     taxonomy: dict[str, dict],
+    uuid_map: dict,
     log: logging.Logger,
     qr: QualityReporter | None = None,
 ) -> pd.DataFrame:
@@ -792,6 +876,9 @@ def build_occurrences(
                         "via VERNACULAR_TO_SCIENTIFIC lookup table"
                     ),
                 )
+
+    occ_ns = uuid_map["occurrence"]
+    occ_before = len(occ_ns)
 
     rows = []
     occ_n = 0
@@ -867,8 +954,10 @@ def build_occurrences(
 
         sci_fallback = VERNACULAR_TO_SCIENTIFIC.get(vname, "")
 
+        orig_occ_id = f"FMSF-OCC-{occ_n:05d}"
         rows.append({
-            "occurrenceID":           f"FMSF-OCC-{occ_n:05d}",  # noqa: E501
+            "occurrenceID":           _get_or_create_uuid(occ_ns, orig_occ_id),
+            "recordNumber":           orig_occ_id,
             "eventID":                row.get("eventID", ""),
             "basisOfRecord":          "HumanObservation",
             "occurrenceStatus":       "present",
@@ -900,7 +989,11 @@ def build_occurrences(
         })
 
     occ_df = pd.DataFrame(rows)
-    log.info(f"Occurrences: {len(occ_df)}")
+    occ_new = len(occ_ns) - occ_before
+    log.info(
+        f"Occurrences: {len(occ_df)}  |  UUID mapping: "
+        f"{occ_new} new, {len(occ_ns) - occ_new} reused"
+    )
     return occ_df
 
 
@@ -1202,12 +1295,21 @@ def main() -> None:
     merged = build_merged(inn, fang, log, qr)
     merged = assign_event_ids(merged)
 
+    # ── UUID mapping: load stable map, mint new UUIDs for any new IDs ──────── #
+    uuid_map = load_uuid_map()
+    all_refs = merged["Referanse"].dropna().unique().tolist()
+    merged = apply_uuid_mapping(merged, all_refs, uuid_map, log)
+
     taxonomy = build_taxonomy(merged, log)
 
-    events, l1 = build_events(merged, log)
-    occ_df  = build_occurrences(merged, taxonomy, log, qr)
+    events, l1 = build_events(merged, uuid_map, log)
+    occ_df  = build_occurrences(merged, taxonomy, uuid_map, log, qr)
     hum_df  = build_humboldt(l1, log)
     emof_df = build_emof(occ_df, log)
+
+    # Save UUID map (persists new UUIDs for future runs)
+    save_uuid_map(uuid_map)
+    log.info(f"UUID map saved → {UUID_MAP_PATH}")
 
     # Strip internal columns before writing
     occ_out = occ_df.drop(columns=[c for c in occ_df.columns if c.startswith("_")])

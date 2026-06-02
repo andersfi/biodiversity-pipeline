@@ -1,0 +1,43 @@
+15:23:44 INFO    Log: /home/andersfi/projects/biodiversity-pipeline/datasets/fmsf/logs/run_20260602_152344.log
+15:23:44 INFO    FMSF → DwC-A pipeline starting
+15:23:44 INFO    Reading FMSF_Aggregerte_garnfangster_1994-1997.xlsx
+15:23:44 INFO    Reading FMSF_Aggregerte_garnfangster_2001-2004.xlsx
+15:23:44 INFO    Reading FMSF_Aggregerte_garnfangster_2006-2009.xlsx
+15:23:44 INFO    Combined: 243 lake records, 278 catch records
+15:23:44 WARNING   No NVE name match for 'Lærdalelva'
+15:23:44 INFO    Coordinates resolved: 239 / 243
+15:23:44 WARNING   vatn_lnr=15504.0  name='Kaldavatn'
+15:23:44 WARNING   vatn_lnr=23135.0  name='Nedre Storebotnvatnet'
+15:23:44 WARNING   vatn_lnr=nan  name='Lærdalelva'
+15:23:44 WARNING   vatn_lnr=1740.0  name='Oslandsvatnet/Stongsvatnet'
+15:23:44 INFO    Merged: 278 rows
+15:23:44 INFO    UUID mapping (events): 274 new, 0 reused  →  274 total in map
+15:23:44 INFO    Unique species (7): ['Aure', 'Laks', 'Regnbueaure', 'Røye', 'Sjøaure', 'Skrubbe', 'Ørekyte']
+15:23:44 INFO      All species served from cache — no API calls made
+15:23:44 INFO    Events: 12 report-level + 262 gear-level = 274 total
+15:23:44 INFO    Occurrences: 267  |  UUID mapping: 267 new, 0 reused
+15:23:44 INFO    Humboldt Core: 262
+15:23:45 INFO    eMoF: 501
+15:23:45 INFO    UUID map saved → /home/andersfi/projects/biodiversity-pipeline/datasets/fmsf/uuid_map.json
+15:23:45 INFO    
+Output written to /home/andersfi/projects/biodiversity-pipeline/datasets/fmsf/processed
+15:23:45 INFO    
+============================================================
+15:23:45 INFO    VALIDATION SUMMARY
+15:23:45 INFO    ============================================================
+15:23:45 INFO    event.csv:        274 rows  (12 report-level, 262 gear-level)
+15:23:45 INFO    occurrence.csv:   267 rows
+15:23:45 INFO    humboldt.csv:     262 rows
+15:23:45 INFO    emof.csv:         501 rows
+15:23:45 INFO    
+Gear-level events with coordinates: 258 / 262
+15:23:45 WARNING   No coords: parentEventID=urn:uuid:700c66bd-7bb6-4d4c-96f4-398c15a90872  locationID=15504  waterBody=Kaldavatn
+15:23:45 WARNING   No coords: parentEventID=urn:uuid:1cf86936-4932-4d54-867b-9216cbf00257  locationID=23135  waterBody=Nedre Storebotnvatnet
+15:23:45 WARNING   No coords: parentEventID=urn:uuid:d955ed48-52a1-4dd8-b394-fb9ab91c5204  locationID=1740  waterBody=Oslandsvatnet/Stongsvatnet
+15:23:45 WARNING   No coords: parentEventID=urn:uuid:d955ed48-52a1-4dd8-b394-fb9ab91c5204  locationID=1740  waterBody=Oslandsvatnet/Stongsvatnet
+15:23:45 INFO    
+Occurrences with scientificNameID: 266 / 267
+15:23:45 WARNING Species without GBIF match: {'': 1}
+15:23:45 INFO    ============================================================
+15:23:45 INFO    Quality report written: /home/andersfi/projects/biodiversity-pipeline/datasets/fmsf/data_quality_report.md
+15:23:45 INFO    Quality log updated: /home/andersfi/projects/biodiversity-pipeline/datasets/fmsf/logs/quality_log.md

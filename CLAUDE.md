@@ -136,6 +136,33 @@ Never leave these fields silently empty. If unknown, use `eventRemarks` to state
 
 ---
 
+## Identifier policy — UUID for eventID and occurrenceID
+
+**This is a hard requirement for all datasets.**
+
+- `eventID` and `occurrenceID` in the output CSVs must be **UUID4 URNs**
+  in the form `urn:uuid:<uuid4>`.
+- The original source identifiers are **preserved but moved**:
+  - Original event ID → `dwc:fieldNumber`
+  - Original occurrence ID → `dwc:recordNumber`
+- UUIDs are generated **once** on the first pipeline run and stored in a
+  file `datasets/{slug}/uuid_map.json` with the structure:
+  ```json
+  {
+    "event":      { "<original_id>": "urn:uuid:<uuid4>", ... },
+    "occurrence": { "<original_id>": "urn:uuid:<uuid4>", ... }
+  }
+  ```
+- On every subsequent run the same UUIDs are reused (loaded from the file).
+  New UUIDs are only minted for IDs not already present in the map.
+- `uuid_map.json` **must be committed to git** — it is the authoritative
+  provenance link between raw source IDs and published UUIDs.
+- `parentEventID` references must also be resolved via the same map so all
+  cross-references remain consistent.
+- Log how many UUIDs were newly minted vs reused on each run.
+
+---
+
 ## Taxonomic handling
 
 - Always attempt to match scientific names against the GBIF Backbone Taxonomy

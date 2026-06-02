@@ -1,0 +1,16 @@
+15:23:00 INFO    Log: /home/andersfi/projects/biodiversity-pipeline/datasets/fmsf/logs/run_20260602_152300.log
+15:23:00 INFO    FMSF → DwC-A pipeline starting
+15:23:00 INFO    Reading FMSF_Aggregerte_garnfangster_1994-1997.xlsx
+15:23:00 INFO    Reading FMSF_Aggregerte_garnfangster_2001-2004.xlsx
+15:23:00 INFO    Reading FMSF_Aggregerte_garnfangster_2006-2009.xlsx
+15:23:00 INFO    Combined: 243 lake records, 278 catch records
+15:23:01 WARNING   No NVE name match for 'Lærdalelva'
+15:23:01 INFO    Coordinates resolved: 239 / 243
+15:23:01 WARNING   vatn_lnr=15504.0  name='Kaldavatn'
+15:23:01 WARNING   vatn_lnr=23135.0  name='Nedre Storebotnvatnet'
+15:23:01 WARNING   vatn_lnr=nan  name='Lærdalelva'
+15:23:01 WARNING   vatn_lnr=1740.0  name='Oslandsvatnet/Stongsvatnet'
+15:23:01 INFO    Merged: 278 rows
+15:23:01 INFO    UUID mapping (events): 274 new, 0 reused  →  274 total in map
+15:23:01 INFO    Unique species (7): ['Aure', 'Laks', 'Regnbueaure', 'Røye', 'Sjøaure', 'Skrubbe', 'Ørekyte']
+15:23:01 INFO      All species served from cache — no API calls made
